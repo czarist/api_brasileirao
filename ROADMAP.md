@@ -137,7 +137,7 @@ Not part of the current implementation.
 
 - [ ] Seasons before the ones the chosen source lists.
 - [ ] Scorers and player statistics.
-- [ ] A second source adapter if CBF pages change or coverage is insufficient. The FMF adapter in phase 12 covers the Mineiro professional divisions only. It does not close this item.
+- [ ] A second source adapter if CBF pages change or coverage is insufficient. The state adapters in phases 12 and 13 collect only the state divisions. None of them is a fallback for the CBF competitions, so they do not close this item.
 - [ ] Stronger in-progress detection when a source publishes that state. The enum exists; the CBF adapter does not emit `in_progress`.
 
 ## 11. Copa do Brasil results
