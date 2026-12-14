@@ -12,3 +12,6 @@ coverage.out
 *.exe
 *.md
 !docs/**
+web/node_modules
+web/dist
+web/.angular

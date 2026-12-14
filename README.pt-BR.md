@@ -214,6 +214,29 @@ Cada adaptador estadual fica preso a um host. Os caminhos saem desse adaptador. 
 
 A sincronização pega um advisory lock do Postgres por competição e temporada. Página vazia, tabela quebrada ou resposta que não é HTML é coleta que falhou.
 
+## Chaves de API e portal do desenvolvedor
+
+A API aceita uma chave opcional em `Authorization: Bearer bra_...`.
+
+| Cliente | Cota diária | Variável |
+|---|---|---|
+| Conta com chave | 1.000 requisições, divididas entre as chaves da conta | `API_KEY_DAILY_LIMIT` (por conta: `accounts.daily_limit`) |
+| Sem chave | 100 requisições por IP (IPv6 por /64) | `ANON_DAILY_LIMIT`. `0` exige chave. |
+
+O dia vira às 00:00 UTC. As respostas contadas trazem `X-RateLimit-Limit`, `X-RateLimit-Remaining` e `X-RateLimit-Reset`. Acima da cota a API responde 429 `quota_exceeded` com `Retry-After`. O limite de rajada por segundo (`RATE_LIMIT_RPS`, `RATE_LIMIT_BURST`) continua valendo antes. Uma chave desconhecida ou revogada recebe 401 `invalid_api_key`. O contador anônimo fica em memória: reiniciar zera, e réplicas não o compartilham. O uso com chave fica em `api_usage`.
+
+```sh
+curl -H "Authorization: Bearer bra_sua_chave" http://127.0.0.1:8080/api/v1/competitions
+```
+
+O portal (`cmd/portal`, porta 8081) é onde a pessoa entra com o GitHub, cria até três chaves, revoga, vê o uso dos últimos 30 dias e exclui a conta. O front é o app Angular em [web/](web/), servido pelo mesmo processo. Para rodar:
+
+1. Crie um OAuth app no GitHub. Homepage `http://localhost:8081`, callback `http://localhost:8081/auth/github/callback`.
+2. Coloque `GITHUB_CLIENT_ID` e `GITHUB_CLIENT_SECRET` no `.env`.
+3. `make portal`.
+
+Para mexer no front, rode o portal na 8081 com `PORTAL_PUBLIC_URL=http://localhost:4200` e o callback do OAuth na porta 4200, depois `cd web && npm ci && npx ng serve`. O servidor de desenvolvimento repassa `/auth` e `/portal/api` para a 8081. `make web-test` roda os testes do Angular e o build de produção num container Node.
+
 ## Desenvolvimento
 
 ```
@@ -227,9 +250,12 @@ internal/
   catalog/             # códigos das competições. "all" é esta lista.
   service/             # casos de uso de sincronização e de leitura
   repository/postgres/ # o único SQL
-  httpapi/             # borda HTTP
+  httpapi/             # borda HTTP, chaves de API e cotas
+  apikey/              # geração e hash das chaves
+  portal/              # borda HTTP do portal e login pelo GitHub
   config/              # variáveis de ambiente, validadas na subida
 migrations/            # SQL só para a frente
+web/                   # portal do desenvolvedor em Angular
 docs/openapi.yaml      # o contrato servido em /openapi.yaml
 legacy/                # o scraper PHP anterior e o front estático
 ```

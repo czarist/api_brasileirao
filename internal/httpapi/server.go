@@ -29,6 +29,16 @@ type Options struct {
 	RateBurst   int
 	TrustProxy  bool
 	Log         *slog.Logger
+	// Access counts keyed requests. Nil disables keys: a request that sends one gets 401.
+	Access Access
+	// KeyDailyLimit is the default daily quota of an account without an override.
+	KeyDailyLimit int
+	// AnonDailyLimit is the daily quota per anonymous client. 0 means no daily cap.
+	AnonDailyLimit int
+	// RequireKey refuses /api/ requests that carry no key.
+	RequireKey bool
+	// Now is the clock used for quota days. Nil uses time.Now.
+	Now func() time.Time
 }
 
 // Handler is the public HTTP server.
@@ -37,6 +47,7 @@ type Handler struct {
 	options Options
 	mux     *http.ServeMux
 	limits  *limitStore
+	anon    dailyCounter
 }
 
 // New registers the public routes.
@@ -49,6 +60,12 @@ func New(reader Reader, options Options) *Handler {
 	}
 	if options.RateBurst < 1 {
 		options.RateBurst = 1
+	}
+	if options.KeyDailyLimit <= 0 {
+		options.KeyDailyLimit = 1000
+	}
+	if options.Now == nil {
+		options.Now = time.Now
 	}
 	h := &Handler{
 		reader:  reader,
@@ -75,7 +92,7 @@ func New(reader Reader, options Options) *Handler {
 	return h
 }
 
-// ServeHTTP adds the request id, CORS, recovery, and the API rate limit.
+// ServeHTTP adds the request id, CORS, recovery, the API rate limit, and the daily quota.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	started := time.Now()
 	id := requestID(r.Header.Get("X-Request-Id"))
@@ -96,9 +113,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		h.options.Log.Info("request", "request_id", id, "method", r.Method, "path", r.URL.Path, "status", rec.status, "duration_ms", time.Since(started).Milliseconds())
 	}()
-	if strings.HasPrefix(r.URL.Path, "/api/") && !h.limits.allow(clientIP(r, h.options.TrustProxy)) {
-		rec.Header().Set("Retry-After", "1")
-		writeError(rec, http.StatusTooManyRequests, "rate_limited", "too many requests", id)
+	if strings.HasPrefix(r.URL.Path, "/api/") && !h.admit(rec, r, id) {
 		return
 	}
 	h.mux.ServeHTTP(rec, r)
@@ -126,7 +141,8 @@ func (h *Handler) writeCORS(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Vary", "Origin")
 	}
 	w.Header().Set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
-	w.Header().Set("Access-Control-Allow-Headers", "Accept, Content-Type, X-Request-Id")
+	w.Header().Set("Access-Control-Allow-Headers", "Accept, Authorization, Content-Type, X-Request-Id")
+	w.Header().Set("Access-Control-Expose-Headers", "Retry-After, X-Request-Id, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset")
 }
 
 func requestID(header string) string {

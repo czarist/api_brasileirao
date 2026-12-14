@@ -41,6 +41,8 @@ services:
       HTTP_ADDR: ":8080"
       LOG_LEVEL: info
       CORS_ALLOWED_ORIGINS: "*"
+      API_KEY_DAILY_LIMIT: ${API_KEY_DAILY_LIMIT:-1000}
+      ANON_DAILY_LIMIT: ${ANON_DAILY_LIMIT:-100}
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
@@ -74,6 +76,39 @@ services:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
+
+  # Developer portal. Needs a GitHub OAuth app: set GITHUB_CLIENT_ID and
+  # GITHUB_CLIENT_SECRET in .env, then run make portal.
+  portal:
+    profiles: ["portal"]
+    build:
+      context: .
+      target: runtime
+    image: api-brasileirao:dev
+    entrypoint: ["/app/portal"]
+    environment:
+      DATABASE_URL: postgres://brasileirao:brasileirao@postgres:5432/brasileirao?sslmode=disable
+      PORTAL_HTTP_ADDR: ":8081"
+      PORTAL_PUBLIC_URL: ${PORTAL_PUBLIC_URL:-http://localhost:8081}
+      API_PUBLIC_URL: ${API_PUBLIC_URL:-http://localhost:8080}
+      PORTAL_STATIC_DIR: /app/web
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      API_KEY_DAILY_LIMIT: ${API_KEY_DAILY_LIMIT:-1000}
+      ANON_DAILY_LIMIT: ${ANON_DAILY_LIMIT:-100}
+      LOG_LEVEL: info
+    ports:
+      - "127.0.0.1:8081:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
   test:
     profiles: ["test"]

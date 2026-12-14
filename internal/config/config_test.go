@@ -65,3 +65,37 @@ func TestLoadDotEnvDoesNotOverride(t *testing.T) {
 		t.Fatalf("SYNC_YEAR = %q", os.Getenv("SYNC_YEAR"))
 	}
 }
+
+func TestQuotaAndPortalSettings(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://user:secret@localhost/db")
+	t.Setenv("ANON_DAILY_LIMIT", "-1")
+	if _, err := Load(); err == nil {
+		t.Fatal("negative ANON_DAILY_LIMIT was accepted")
+	}
+	t.Setenv("ANON_DAILY_LIMIT", "0")
+	cfg, err := Load()
+	if err != nil || cfg.AnonDailyLimit != 0 || cfg.KeyDailyLimit != 1000 {
+		t.Fatalf("limits = %+v %v", cfg, err)
+	}
+	if cfg.ValidatePortal() == nil {
+		t.Fatal("portal without GitHub credentials was accepted")
+	}
+	t.Setenv("GITHUB_CLIENT_ID", "id")
+	t.Setenv("GITHUB_CLIENT_SECRET", "secret")
+	t.Setenv("PORTAL_PUBLIC_URL", "https://portal.example.com/")
+	cfg, err = Load()
+	if err != nil || cfg.ValidatePortal() != nil || !cfg.PortalCookieSecure || cfg.PortalPublicURL != "https://portal.example.com" {
+		t.Fatalf("portal = %+v %v", cfg, err)
+	}
+	t.Setenv("PORTAL_COOKIE_SECURE", "false")
+	cfg, _ = Load()
+	if cfg.ValidatePortal() == nil {
+		t.Fatal("insecure cookie on https was accepted")
+	}
+	t.Setenv("PORTAL_COOKIE_SECURE", "")
+	t.Setenv("PORTAL_PUBLIC_URL", "https://portal.example.com/app")
+	cfg, _ = Load()
+	if cfg.ValidatePortal() == nil {
+		t.Fatal("portal URL with a path was accepted")
+	}
+}

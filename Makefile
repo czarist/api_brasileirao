@@ -1,4 +1,4 @@
-.PHONY: help setup build up down logs migrate scrape test fmt vet vuln openapi check fmt-check reset
+.PHONY: help setup build up down logs migrate scrape test fmt vet vuln openapi check fmt-check reset portal web-test
 
 COMPOSE ?= docker compose
 COMPETITION ?= brasileirao-serie-a
@@ -18,6 +18,8 @@ help:
 	@echo "vuln      govulncheck"
 	@echo "openapi   parse docs/openapi.yaml"
 	@echo "check     format, vet, test, vuln, and OpenAPI"
+	@echo "portal    start the developer portal on :8081 (needs GitHub OAuth settings)"
+	@echo "web-test  run the Angular unit tests and production build"
 	@echo "reset     delete volumes; requires CONFIRM=yes"
 
 setup:
@@ -61,6 +63,12 @@ check: fmt-check vet test vuln openapi
 
 fmt-check:
 	$(COMPOSE) --profile test run --rm --no-deps --build --entrypoint sh test -c 'test -z "$$(gofmt -l .)"'
+
+portal:
+	$(COMPOSE) --profile portal up -d --build portal
+
+web-test:
+	docker run --rm -v "$(CURDIR)/web:/web" -w /web node:24.24.0-bookworm-slim sh -c "npm ci --no-audit --no-fund && npx ng test --watch=false && npx ng build"
 
 reset:
 	@if [ "$(CONFIRM)" != "yes" ]; then echo "refusing to delete volumes; re-run with CONFIRM=yes"; exit 1; fi

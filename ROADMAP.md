@@ -227,3 +227,17 @@ Acceptance, checked on 2026-11-01 against the Compose database and the API:
 - Campeonato Amazonense 2015, 2016, and 2018–2022: 76/10, 40/7, 39/8, 64/8, 59/8, 42/9, 80/12. Série A 2017 and 2023–2026: 62/8, 50/9, 60/12, 39/8, 39/8. Série B 2017–2026: 15/5, 11/5, 11/5, 16/6, 24/7, 41/9, 12/7, 19/8, 23/14, 24/7. `GET /api/v1/competitions/amazonense-serie-a/seasons/2026/standings` returned source `faf-am`, Nacional, `CLASSIFICAÇÃO GERAL`, 12 points, 7 played, yellow 0, red 0, win percentage 0. Fast 0-2 Manaus in the 2019 Final Geral kicked off at `2019-04-25T00:00:00Z`.
 - Série A 2026 stayed source `cbf`, led by Flamengo with 73 points.
 - The hourly worker container `df275f704aeb` was still image `3d5a314de6ce` after the Bahia, Santa Catarina, Paraná, Rio Grande do Sul, Sergipe, and Amazonas one-shots. Docker Desktop died once; the same containers were started again.
+
+## 14. Open access: API keys, quotas, and the developer portal
+
+- [x] Migration `003_api_access.sql`: `accounts`, `api_keys`, `api_usage`, and `portal_sessions`. Additive only.
+- [x] Keys are `bra_` plus 48 hex characters, stored as SHA-256 hashes, shown once.
+- [x] `Authorization: Bearer` on `/api/`. Per-account daily quota in PostgreSQL, anonymous quota per IP in memory, `X-RateLimit-*` headers, 401 and 429 bodies.
+- [x] `cmd/portal`: GitHub OAuth sign-in, cookie sessions, key create and revoke (three active per account), 30-day usage, account deletion.
+- [x] Angular app in `web/`, served by the portal. Docker image, Compose `portal` profile, and CI job.
+- [ ] Register the production GitHub OAuth app and deploy the portal behind https.
+- [ ] Publish terms of use and a privacy notice before opening sign-ups. Review the source sites' terms for redistribution.
+- [ ] `ETag` and `304` on read routes, and decide whether a `304` counts against the quota.
+- [ ] A command to set `accounts.daily_limit` and `disabled_at` without SQL.
+
+Acceptance: `go test ./...` with `DATABASE_URL` set passed, including `TestAccessKeysQuotaAndSessions`. `npx ng test` and `npx ng build` passed. A local run of migrate, API, and portal took the anonymous quota to 429 on the third request with `ANON_DAILY_LIMIT=2`, created a key through the portal, took that key to 429 on the fourth request with `API_KEY_DAILY_LIMIT=3`, refused a portal write without `Origin`, and returned 401 for the key after the account was deleted. The real GitHub sign-in and the portal page in a browser were not exercised.
