@@ -247,7 +247,7 @@ make check
 
 `go test ./...` does not call the CBF site or any state federation site. Parser tests use fixtures under `internal/scraper`. The PostgreSQL test creates a schema named `it_` plus random hex, migrates that schema, and drops only that schema. It runs when `DATABASE_URL` is set. `CBF_LIVE=1` is reserved and is not required. Live checks for a new host follow the same opt-in idea and stay out of the default test run.
 
-`go test -race` needs cgo. The Compose `test` profile runs it inside the Go 1.26.10 image. The module uses Go 1.26 because the current `golang.org/x/net` release requires it. `govulncheck ./...` reports no known vulnerabilities with this toolchain and dependency set.
+`go test -race` needs cgo. The Compose `test` profile runs it inside the Go 1.26.12 image. The module uses Go 1.26 because the current `golang.org/x/net` release requires it. `govulncheck ./...` reports no known vulnerabilities with this toolchain and dependency set.
 
 Open work is listed in [ROADMAP.md](ROADMAP.md). What changed is listed in [CHANGELOG.md](CHANGELOG.md).
 

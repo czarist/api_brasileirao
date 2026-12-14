@@ -44,3 +44,4 @@ The format is based on Keep a Changelog. This project does not publish version t
 - Configuration comes from the environment. `.env.example` has local defaults only.
 - Public routes are read-only and rate limited. Source URLs are not taken from clients.
 - `govulncheck ./...` reports no known vulnerabilities with Go 1.26 and the updated dependencies.
+- CI and the Docker image build with Go 1.26.12, and `golang.org/x/net` is v0.64.0 (with `x/sync` v0.25.0 and `x/text` v0.44.0). Go 1.26.0 and `x/net` v0.62.0 failed the blocking `govulncheck` step with 32 standard library findings (fixed through 1.26.12) and two `x/net` findings (GO-2026-7051, GO-2026-7052).
