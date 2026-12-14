@@ -24,8 +24,9 @@ Gauchão, Gauchão Série A2, and Gauchão Série B from https://www.fgf.com.br
 https://fsf-se.com.br; FAF Amazonas Campeonato Amazonense, Amazonense Série A,
 and Amazonense Série B from https://fafamazonas.com.br. Federations without a
 working public catalog are not collected.
-Data is collected from those public sites and stored in PostgreSQL. HTTP
-handlers only read the database.
+Data is collected from those public sites and stored in PostgreSQL. Data
+handlers only read the database. The only writes outside the worker are the
+API's per-account usage counter and the portal's accounts, keys, and sessions.
 
 ```
 CBF public HTTP       ->  cbf adapter    ->  validation  ->  PostgreSQL  ->  API
@@ -45,7 +46,8 @@ Layout:
 
 - `cmd/api` serves HTTP.
 - `cmd/worker` runs scheduled sync and `worker -once` for a manual sync.
-- `cmd/migrate` applies versioned SQL migrations. API and worker do not migrate.
+- `cmd/migrate` applies versioned SQL migrations. API, worker, and portal do not migrate.
+- `cmd/portal` serves the developer portal: GitHub sign-in, API keys, usage, and the built Angular app. It is a separate process and never calls a source site.
 - `internal/domain` holds types and snapshot validation.
 - `internal/scraper/cbf` is the CBF adapter. Selectors and JSON shapes stay here.
 - `internal/scraper/fmf` is the Minas Gerais adapter. It requests only `https://www.fmf.com.br/Competicoes/ProxJogos.aspx?d=1`, `d=2`, or `d=3`. It does not use `SOURCE_BASE_URL`.
@@ -61,7 +63,10 @@ Layout:
 - `internal/catalog` expands `all` to the CBF codes, then FMF, portal, UIKit, FAF, FBF, FCF, FPF-PR, FGF-RS, FSF-SE, and FAF-AM. `cbf.ParseCodes("all")` stays the five CBF codes. Do not pass `all` to a one-shot unless a full re-walk is intended.
 - `internal/service` orchestrates sync and read use cases.
 - `internal/repository/postgres` is the only SQL.
-- `internal/httpapi` is the HTTP boundary.
+- `internal/httpapi` is the HTTP boundary. `quota.go` reads the `Authorization: Bearer` key, applies the per-second limit, and counts the daily quota. A request without a key gets the anonymous quota per IP (IPv6 by /64), kept in memory.
+- `internal/apikey` generates keys (`bra_` plus 48 hex) and hashes them with SHA-256. Only the hash is stored.
+- `internal/portal` is the portal HTTP boundary. Writes require an `Origin` equal to `PORTAL_PUBLIC_URL`. The GitHub access token is used once and never stored.
+- `web/` is the Angular portal app. `npx ng build` writes `web/dist/web/browser`, which the image copies to `/app/web`.
 - `internal/config` loads and validates environment variables.
 - `migrations` holds forward-only SQL.
 - `docs/openapi.yaml` is the API contract. `docs/swagger.html` renders it.
@@ -72,6 +77,7 @@ Dependencies in use, and why:
 - `golang.org/x/net/html` to parse the standings table.
 - `golang.org/x/time/rate` for source and API rate limits.
 - `gopkg.in/yaml.v3` to parse the OpenAPI document in tests.
+- Angular in `web/` for the portal front end. Its npm dependencies stay in `web/package-lock.json` and are not part of the Go module.
 
 Go 1.22+ `net/http` ServeMux provides method and path parameters, so there is no
 router library. Logging uses `log/slog`. Do not add Redis, a queue, or another
@@ -138,6 +144,8 @@ Official commands, all through Docker:
 - `make vuln`
 - `make openapi`
 - `make check`
+- `make portal` (needs `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`)
+- `make web-test`
 
 `make down` does not remove volumes. `make reset CONFIRM=yes` deletes the Compose volumes and the database data inside them.
 

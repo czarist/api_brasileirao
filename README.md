@@ -135,7 +135,7 @@ make scrape COMPETITION=brasileirao-serie-d YEAR=2021
 
 `make down` stops the containers and keeps the database volume. `make reset CONFIRM=yes` deletes that volume.
 
-Other targets: `make logs`, `make migrate`, `make test`, `make fmt`, `make vet`, `make vuln`, `make openapi`, and `make check`.
+Other targets: `make logs`, `make migrate`, `make test`, `make fmt`, `make vet`, `make vuln`, `make openapi`, `make check`, `make portal`, and `make web-test`.
 
 On a machine without `make`, the same flow is:
 
@@ -214,6 +214,29 @@ Each state adapter is locked to one host. Paths come from that adapter. A client
 
 Sync takes a Postgres advisory lock per competition and season. An empty page, a broken table, or a non-HTML response is a failed collection.
 
+## API keys and the developer portal
+
+The API accepts an optional key in `Authorization: Bearer bra_...`.
+
+| Client | Daily quota | Variable |
+|---|---|---|
+| Account with a key | 1,000 requests, shared by its keys | `API_KEY_DAILY_LIMIT` (per-account override: `accounts.daily_limit`) |
+| No key | 100 requests per IP address (IPv6 by /64) | `ANON_DAILY_LIMIT`. `0` requires a key. |
+
+The day resets at 00:00 UTC. Counted responses carry `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset`. Above the quota the API answers 429 `quota_exceeded` with `Retry-After`. The per-second burst limit (`RATE_LIMIT_RPS`, `RATE_LIMIT_BURST`) still applies first. An unknown or revoked key gets 401 `invalid_api_key`. The anonymous counter lives in memory, so a restart resets it and replicas do not share it. Keyed usage is stored in `api_usage`.
+
+```sh
+curl -H "Authorization: Bearer bra_your_key" http://127.0.0.1:8080/api/v1/competitions
+```
+
+The portal (`cmd/portal`, port 8081) is where people sign in with GitHub, create up to three keys, revoke them, see the last 30 days of usage, and delete their account. The front end is the Angular app in [web/](web/), served by the same process. To run it:
+
+1. Create a GitHub OAuth app. Homepage `http://localhost:8081`, callback `http://localhost:8081/auth/github/callback`.
+2. Put `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` in `.env`.
+3. `make portal`.
+
+For front-end work, run the portal on 8081 with `PORTAL_PUBLIC_URL=http://localhost:4200` and the OAuth callback on port 4200, then `cd web && npm ci && npx ng serve`. The dev server proxies `/auth` and `/portal/api` to 8081. `make web-test` runs the Angular tests and the production build in a Node container.
+
 ## Development
 
 ```
@@ -227,9 +250,12 @@ internal/
   catalog/             # competition codes. "all" is this list.
   service/             # sync and read use cases
   repository/postgres/ # the only SQL
-  httpapi/             # HTTP boundary
+  httpapi/             # HTTP boundary, API keys, and quotas
+  apikey/              # key generation and hashing
+  portal/              # developer portal HTTP boundary and GitHub sign-in
   config/              # environment variables, validated at startup
 migrations/            # forward-only SQL
+web/                   # Angular developer portal
 docs/openapi.yaml      # the contract served at /openapi.yaml
 legacy/                # the previous PHP scraper and the static front end
 ```

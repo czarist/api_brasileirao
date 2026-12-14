@@ -30,12 +30,17 @@ func main() {
 		os.Exit(1)
 	}
 	defer pool.Close()
-	handler := httpapi.New(postgres.New(pool, cfg.StaleAfter), httpapi.Options{
-		CORSOrigins: cfg.CORSOrigins,
-		RateRPS:     cfg.RateLimitRPS,
-		RateBurst:   cfg.RateLimitBurst,
-		TrustProxy:  cfg.TrustProxy,
-		Log:         log,
+	store := postgres.New(pool, cfg.StaleAfter)
+	handler := httpapi.New(store, httpapi.Options{
+		CORSOrigins:    cfg.CORSOrigins,
+		RateRPS:        cfg.RateLimitRPS,
+		RateBurst:      cfg.RateLimitBurst,
+		TrustProxy:     cfg.TrustProxy,
+		Log:            log,
+		Access:         store,
+		KeyDailyLimit:  cfg.KeyDailyLimit,
+		AnonDailyLimit: cfg.AnonDailyLimit,
+		RequireKey:     cfg.AnonDailyLimit == 0,
 	})
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,

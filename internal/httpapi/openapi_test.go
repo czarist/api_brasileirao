@@ -45,7 +45,7 @@ func TestOpenAPIDocument(t *testing.T) {
 		}
 	}
 	raw := string(body)
-	for _, needle := range []string{"home_score:", "kickoff_at:", "\"null\"", "request_id:", "page_size:", "goal_difference:"} {
+	for _, needle := range []string{"home_score:", "kickoff_at:", "\"null\"", "request_id:", "page_size:", "goal_difference:", "securitySchemes:", "X-RateLimit-Remaining:", "quota_exceeded"} {
 		if !contains(raw, needle) {
 			t.Errorf("spec is missing %s", needle)
 		}

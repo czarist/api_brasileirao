@@ -41,6 +41,20 @@ type Config struct {
 	MinStandings      int
 	MaxStandings      int
 	DBMaxConns        int32
+	// KeyDailyLimit is the default daily quota per account with an API key.
+	KeyDailyLimit int
+	// AnonDailyLimit is the daily quota per anonymous client. 0 requires a key.
+	AnonDailyLimit int
+
+	PortalAddr         string
+	PortalPublicURL    string
+	APIPublicURL       string
+	PortalStaticDir    string
+	PortalCookieSecure bool
+	PortalSessionTTL   time.Duration
+	PortalMaxKeys      int
+	GitHubClientID     string
+	GitHubClientSecret string
 }
 
 // LoadDotEnv reads path into the environment without overriding variables that
@@ -75,30 +89,40 @@ func LoadDotEnv(path string) {
 // Load reads and validates the environment.
 func Load() (Config, error) {
 	cfg := Config{
-		HTTPAddr:          getenv("HTTP_ADDR", ":8080"),
-		DatabaseURL:       strings.TrimSpace(os.Getenv("DATABASE_URL")),
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       10 * time.Second,
-		WriteTimeout:      20 * time.Second,
-		IdleTimeout:       60 * time.Second,
-		ShutdownTimeout:   15 * time.Second,
-		CORSOrigins:       splitCSV(getenv("CORS_ALLOWED_ORIGINS", "*")),
-		RateLimitRPS:      10,
-		RateLimitBurst:    20,
-		LogLevel:          strings.ToLower(getenv("LOG_LEVEL", "info")),
-		SourceBaseURL:     getenv("SOURCE_BASE_URL", "https://www.cbf.com.br"),
-		SourceTimeout:     30 * time.Second,
-		SourceMinInterval: time.Second,
-		SourceMaxBody:     8 << 20,
-		SourceRetries:     2,
-		SyncInterval:      time.Hour,
-		SyncTimeout:       2 * time.Minute,
-		SyncCompetition:   getenv("SYNC_COMPETITION", "brasileirao-serie-a"),
-		StaleAfter:        6 * time.Hour,
-		MinMatches:        100,
-		MinStandings:      18,
-		MaxStandings:      22,
-		DBMaxConns:        10,
+		HTTPAddr:           getenv("HTTP_ADDR", ":8080"),
+		DatabaseURL:        strings.TrimSpace(os.Getenv("DATABASE_URL")),
+		ReadHeaderTimeout:  5 * time.Second,
+		ReadTimeout:        10 * time.Second,
+		WriteTimeout:       20 * time.Second,
+		IdleTimeout:        60 * time.Second,
+		ShutdownTimeout:    15 * time.Second,
+		CORSOrigins:        splitCSV(getenv("CORS_ALLOWED_ORIGINS", "*")),
+		RateLimitRPS:       10,
+		RateLimitBurst:     20,
+		LogLevel:           strings.ToLower(getenv("LOG_LEVEL", "info")),
+		SourceBaseURL:      getenv("SOURCE_BASE_URL", "https://www.cbf.com.br"),
+		SourceTimeout:      30 * time.Second,
+		SourceMinInterval:  time.Second,
+		SourceMaxBody:      8 << 20,
+		SourceRetries:      2,
+		SyncInterval:       time.Hour,
+		SyncTimeout:        2 * time.Minute,
+		SyncCompetition:    getenv("SYNC_COMPETITION", "brasileirao-serie-a"),
+		StaleAfter:         6 * time.Hour,
+		MinMatches:         100,
+		MinStandings:       18,
+		MaxStandings:       22,
+		DBMaxConns:         10,
+		KeyDailyLimit:      1000,
+		AnonDailyLimit:     100,
+		PortalAddr:         getenv("PORTAL_HTTP_ADDR", ":8081"),
+		PortalPublicURL:    strings.TrimRight(getenv("PORTAL_PUBLIC_URL", "http://localhost:8081"), "/"),
+		APIPublicURL:       strings.TrimRight(getenv("API_PUBLIC_URL", "http://localhost:8080"), "/"),
+		PortalStaticDir:    strings.TrimSpace(os.Getenv("PORTAL_STATIC_DIR")),
+		PortalSessionTTL:   30 * 24 * time.Hour,
+		PortalMaxKeys:      3,
+		GitHubClientID:     strings.TrimSpace(os.Getenv("GITHUB_CLIENT_ID")),
+		GitHubClientSecret: strings.TrimSpace(os.Getenv("GITHUB_CLIENT_SECRET")),
 	}
 	var err error
 	if cfg.ReadHeaderTimeout, err = duration("HTTP_READ_HEADER_TIMEOUT", cfg.ReadHeaderTimeout); err != nil {
@@ -171,6 +195,21 @@ func Load() (Config, error) {
 	if cfg.TrustProxy, err = boolEnv("TRUST_PROXY", false); err != nil {
 		return Config{}, err
 	}
+	if cfg.KeyDailyLimit, err = intEnv("API_KEY_DAILY_LIMIT", cfg.KeyDailyLimit); err != nil {
+		return Config{}, err
+	}
+	if cfg.AnonDailyLimit, err = intEnv("ANON_DAILY_LIMIT", cfg.AnonDailyLimit); err != nil {
+		return Config{}, err
+	}
+	if cfg.PortalSessionTTL, err = duration("PORTAL_SESSION_TTL", cfg.PortalSessionTTL); err != nil {
+		return Config{}, err
+	}
+	if cfg.PortalMaxKeys, err = intEnv("PORTAL_MAX_KEYS", cfg.PortalMaxKeys); err != nil {
+		return Config{}, err
+	}
+	if cfg.PortalCookieSecure, err = boolEnv("PORTAL_COOKIE_SECURE", strings.HasPrefix(cfg.PortalPublicURL, "https://")); err != nil {
+		return Config{}, err
+	}
 
 	if err := cfg.validate(); err != nil {
 		return Config{}, err
@@ -232,6 +271,38 @@ func (cfg Config) validate() error {
 	}
 	if len(cfg.CORSOrigins) == 0 {
 		return fmt.Errorf("CORS_ALLOWED_ORIGINS is empty")
+	}
+	if cfg.KeyDailyLimit < 1 {
+		return fmt.Errorf("API_KEY_DAILY_LIMIT must be at least 1")
+	}
+	if cfg.AnonDailyLimit < 0 {
+		return fmt.Errorf("ANON_DAILY_LIMIT must be 0 or more")
+	}
+	return nil
+}
+
+// ValidatePortal checks the settings only the portal needs.
+func (cfg Config) ValidatePortal() error {
+	if cfg.GitHubClientID == "" || cfg.GitHubClientSecret == "" {
+		return fmt.Errorf("GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET are required")
+	}
+	if cfg.PortalAddr == "" {
+		return fmt.Errorf("PORTAL_HTTP_ADDR is required")
+	}
+	for key, value := range map[string]string{"PORTAL_PUBLIC_URL": cfg.PortalPublicURL, "API_PUBLIC_URL": cfg.APIPublicURL} {
+		parsed, err := url.Parse(value)
+		if err != nil || parsed.Host == "" || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.User != nil || (parsed.Path != "" && parsed.Path != "/") || parsed.RawQuery != "" {
+			return fmt.Errorf("%s must be an http(s) origin without a path", key)
+		}
+	}
+	if strings.HasPrefix(cfg.PortalPublicURL, "https://") && !cfg.PortalCookieSecure {
+		return fmt.Errorf("PORTAL_COOKIE_SECURE must be true for an https PORTAL_PUBLIC_URL")
+	}
+	if cfg.PortalSessionTTL < time.Hour || cfg.PortalSessionTTL > 90*24*time.Hour {
+		return fmt.Errorf("PORTAL_SESSION_TTL must be between 1h and 2160h")
+	}
+	if cfg.PortalMaxKeys < 1 || cfg.PortalMaxKeys > 20 {
+		return fmt.Errorf("PORTAL_MAX_KEYS must be between 1 and 20")
 	}
 	return nil
 }

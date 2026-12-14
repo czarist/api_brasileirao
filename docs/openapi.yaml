@@ -37,6 +37,18 @@ info:
     is the adapter that stored the rows (`cbf`, `fmf`, `ffdf`, `fgf-go`, `fpf-pe`,
     `fmf-ma`, `fmf-mt`, `faf-al`, `fbf`, `fcf`, `fpf-pr`, `fgf-rs`, `fsf-se`, or `faf-am`).
     On a list of every competition it is the adapter of the newest stored row.
+
+    Requests under `/api/` may send an API key as `Authorization: Bearer bra_...`.
+    Keys come from the developer portal. Each account has a daily quota shared by
+    its keys. A request without a key gets a smaller daily quota per IP address,
+    or 401 `api_key_required` when the server requires keys. The day resets at
+    00:00 UTC. Responses that count against a quota carry `X-RateLimit-Limit`,
+    `X-RateLimit-Remaining`, and `X-RateLimit-Reset` (Unix seconds). Above the
+    quota the API answers 429 `quota_exceeded` with `Retry-After`. A short burst
+    limit also answers 429 `rate_limited` with `Retry-After: 1`.
+security:
+  - {}
+  - ApiKey: []
 servers:
   - url: /
     description: The API that served this document
@@ -131,6 +143,7 @@ paths:
                     type: array
                     items: {$ref: "#/components/schemas/Competition"}
                   source: {$ref: "#/components/schemas/Source"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
         "429": {$ref: "#/components/responses/RateLimited"}
         "503": {$ref: "#/components/responses/Unavailable"}
   /api/v1/competitions/{code}:
@@ -153,6 +166,7 @@ paths:
                   source: {$ref: "#/components/schemas/Source"}
         "400": {$ref: "#/components/responses/Invalid"}
         "404": {$ref: "#/components/responses/NotFound"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
         "429": {$ref: "#/components/responses/RateLimited"}
         "503": {$ref: "#/components/responses/Unavailable"}
   /api/v1/competitions/{code}/seasons:
@@ -177,6 +191,7 @@ paths:
                   source: {$ref: "#/components/schemas/Source"}
         "400": {$ref: "#/components/responses/Invalid"}
         "404": {$ref: "#/components/responses/NotFound"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
         "429": {$ref: "#/components/responses/RateLimited"}
         "503": {$ref: "#/components/responses/Unavailable"}
   /api/v1/competitions/{code}/seasons/{year}:
@@ -200,6 +215,7 @@ paths:
                   source: {$ref: "#/components/schemas/Source"}
         "400": {$ref: "#/components/responses/Invalid"}
         "404": {$ref: "#/components/responses/NotFound"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
         "429": {$ref: "#/components/responses/RateLimited"}
         "503": {$ref: "#/components/responses/Unavailable"}
   /api/v1/competitions/{code}/seasons/{year}/teams:
@@ -225,6 +241,7 @@ paths:
                   source: {$ref: "#/components/schemas/Source"}
         "400": {$ref: "#/components/responses/Invalid"}
         "404": {$ref: "#/components/responses/NotFound"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
         "429": {$ref: "#/components/responses/RateLimited"}
         "503": {$ref: "#/components/responses/Unavailable"}
   /api/v1/competitions/{code}/seasons/{year}/standings:
@@ -250,6 +267,7 @@ paths:
                   source: {$ref: "#/components/schemas/Source"}
         "400": {$ref: "#/components/responses/Invalid"}
         "404": {$ref: "#/components/responses/NotFound"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
         "429": {$ref: "#/components/responses/RateLimited"}
         "503": {$ref: "#/components/responses/Unavailable"}
   /api/v1/competitions/{code}/seasons/{year}/rounds:
@@ -275,6 +293,7 @@ paths:
                   source: {$ref: "#/components/schemas/Source"}
         "400": {$ref: "#/components/responses/Invalid"}
         "404": {$ref: "#/components/responses/NotFound"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
         "429": {$ref: "#/components/responses/RateLimited"}
         "503": {$ref: "#/components/responses/Unavailable"}
   /api/v1/competitions/{code}/seasons/{year}/matches:
@@ -342,6 +361,7 @@ paths:
                       collection_status: ok
         "400": {$ref: "#/components/responses/Invalid"}
         "404": {$ref: "#/components/responses/NotFound"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
         "429": {$ref: "#/components/responses/RateLimited"}
         "503": {$ref: "#/components/responses/Unavailable"}
   /api/v1/matches/{id}:
@@ -367,6 +387,7 @@ paths:
                   source: {$ref: "#/components/schemas/Source"}
         "400": {$ref: "#/components/responses/Invalid"}
         "404": {$ref: "#/components/responses/NotFound"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
         "429": {$ref: "#/components/responses/RateLimited"}
         "503": {$ref: "#/components/responses/Unavailable"}
 components:
@@ -400,11 +421,27 @@ components:
       content:
         application/json:
           schema: {$ref: "#/components/schemas/Error"}
+    Unauthorized:
+      description: The API key is malformed, unknown, or revoked (`invalid_api_key`), or the server requires a key (`api_key_required`).
+      headers:
+        WWW-Authenticate:
+          schema: {type: string, examples: ['Bearer realm="api", error="invalid_token"']}
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/Error"}
     RateLimited:
-      description: The client exceeded the request limit.
+      description: The client exceeded the burst limit (`rate_limited`) or the daily quota (`quota_exceeded`).
       headers:
         Retry-After:
+          description: Seconds to wait. 1 for the burst limit, the time to 00:00 UTC for the daily quota.
           schema: {type: integer, examples: [1]}
+        X-RateLimit-Limit:
+          schema: {type: integer, examples: [1000]}
+        X-RateLimit-Remaining:
+          schema: {type: integer, examples: [0]}
+        X-RateLimit-Reset:
+          description: Unix time, in seconds, of the next 00:00 UTC.
+          schema: {type: integer, examples: [1797292800]}
       content:
         application/json:
           schema: {$ref: "#/components/schemas/Error"}
@@ -413,6 +450,12 @@ components:
       content:
         application/json:
           schema: {$ref: "#/components/schemas/Error"}
+  securitySchemes:
+    ApiKey:
+      type: http
+      scheme: bearer
+      bearerFormat: bra_ followed by 48 hex characters
+      description: A key created in the developer portal. Optional while the server allows anonymous requests.
   schemas:
     Health:
       type: object

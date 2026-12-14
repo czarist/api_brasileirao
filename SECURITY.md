@@ -62,6 +62,11 @@ The project follows these security principles:
 - Database migrations are executed separately from the API and worker processes.
 - Failed or incomplete data collection must not overwrite the last valid snapshot.
 - Dependencies should be reviewed for known vulnerabilities.
+- API keys are stored only as SHA-256 hashes and shown to their owner once. Portal session tokens are stored the same way.
+- The portal signs in through GitHub OAuth with a one-time `state` cookie. It keeps the GitHub id and login, not the GitHub token or an email address.
+- Portal cookies are `HttpOnly` and `SameSite=Lax`, and `Secure` on https. Portal writes are refused unless `Origin` equals `PORTAL_PUBLIC_URL`.
+- The portal sends a strict Content Security Policy and forbids framing.
+- Deleting a portal account deletes its keys, usage, and sessions at once.
 
 ## Security Verification
 
@@ -98,6 +103,8 @@ Production deployments should:
 - Configure appropriate network restrictions, timeouts, and resource limits.
 - Monitor application logs without exposing secrets or sensitive data.
 - Back up PostgreSQL data and verify recovery procedures.
+- Serve the portal over https so `PORTAL_COOKIE_SECURE` is on, and keep `GITHUB_CLIENT_SECRET` out of the repository.
+- Behind a reverse proxy that overwrites `X-Forwarded-For`, set `TRUST_PROXY=true`. Without it every client shares the proxy's anonymous quota. Never set it without such a proxy.
 
 ## Security Updates
 

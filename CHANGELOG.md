@@ -8,6 +8,10 @@ The format is based on Keep a Changelog. This project does not publish version t
 
 ### Added
 
+- API keys. `/api/` routes accept `Authorization: Bearer bra_...`. Each account has a daily quota (`API_KEY_DAILY_LIMIT`, default 1,000) shared by its keys, counted in `api_usage`. Responses carry `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset`. Above the quota the API answers 429 `quota_exceeded` with `Retry-After` until 00:00 UTC. An unknown or revoked key answers 401 `invalid_api_key`.
+- Developer portal, `cmd/portal` on port 8081 with the Angular app in `web/`. GitHub OAuth sign-in, up to three active keys per account (`PORTAL_MAX_KEYS`), key revocation, 30 days of usage, and account deletion. Compose profile `portal`, `make portal`, and `make web-test`.
+- Migration `003_api_access.sql` adds `accounts`, `api_keys`, `api_usage`, and `portal_sessions`. It changes no existing table.
+
 - Go rewrite of the Brasileirão read API, replacing the PHP table scraper. The previous PHP and front-end files are preserved under `legacy/`.
 - PostgreSQL schema, versioned migrations, and a Docker Compose stack for Postgres, migrations, the API, and the worker.
 - CBF adapter for Série A: competition catalog, match table, official standings, and schedule-change notes.
@@ -31,6 +35,9 @@ The format is based on Keep a Changelog. This project does not publish version t
 
 ### Changed
 
+- Requests without a key now have a daily quota of 100 per IP address (`ANON_DAILY_LIMIT`; IPv6 is grouped by /64). Before, only the per-second limit applied. `ANON_DAILY_LIMIT=0` requires a key and answers 401 `api_key_required`. The OpenAPI document adds the `ApiKey` bearer scheme and 401 responses on the `/api/v1` routes.
+- CORS allows the `Authorization` header and exposes `Retry-After`, `X-Request-Id`, and the `X-RateLimit-*` headers.
+
 - Updated Go dependencies and the build/test images to Go 1.26.10.
 - Excluded HTML files from GitHub language statistics without removing them from the repository.
 - Migration `002_standings_group.sql` replaces the standings unique key `(season_id, position)` with `(season_id, group_name, position)`.
@@ -39,6 +46,8 @@ The format is based on Keep a Changelog. This project does not publish version t
 - `source.name` is the adapter stored on the rows (`cbf`, `fmf`, `ffdf`, `fgf-go`, `fpf-pe`, `fmf-ma`, `fmf-mt`, `faf-al`, `fbf`, `fcf`, `fpf-pr`, `fgf-rs`, `fsf-se`, or `faf-am`). A response that lists every competition uses the adapter of the newest stored row.
 
 ### Security
+
+- API keys and portal session tokens are stored as SHA-256 hashes. The portal keeps the GitHub id and login, not the GitHub token or an email address. Portal writes require `Origin` to equal `PORTAL_PUBLIC_URL`, cookies are `HttpOnly` and `SameSite=Lax`, and the portal sends a strict Content Security Policy.
 
 - API and worker containers run as a non-root user.
 - Configuration comes from the environment. `.env.example` has local defaults only.

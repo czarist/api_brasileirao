@@ -1,0 +1,139 @@
+@if (api.me(); as me) {
+  <h1>Hello, {{ me.login }}</h1>
+
+  @if (error()) {
+    <p class="notice error" role="alert">{{ error() }}</p>
+  }
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Today</h2>
+      <span class="muted">Resets {{ me.reset_at | date: 'MMM d, HH:mm' : 'UTC' }} UTC</span>
+    </div>
+    <p class="quota">
+      <strong>{{ me.used_today | number }}</strong> of {{ me.daily_limit | number }} requests
+    </p>
+    <div
+      class="meter"
+      role="progressbar"
+      [attr.aria-valuenow]="me.used_today"
+      aria-valuemin="0"
+      [attr.aria-valuemax]="me.daily_limit"
+      aria-label="Requests used today"
+    >
+      <span [style.width.%]="usedPercent()" [class.full]="usedPercent() >= 100"></span>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>API keys</h2>
+      <span class="muted">{{ activeKeys().length }} of {{ me.max_keys }} active</span>
+    </div>
+
+    @if (created(); as c) {
+      <div class="secret" role="status">
+        <p><strong>Copy your new key now.</strong> It will not be shown again.</p>
+        <div class="secret-row">
+          <code>{{ c.secret }}</code>
+          <button type="button" class="button small" (click)="copySecret(c.secret)">
+            {{ copied() ? 'Copied' : 'Copy' }}
+          </button>
+        </div>
+        <button type="button" class="link" (click)="created.set(null)">I saved it</button>
+      </div>
+    }
+
+    @if (canCreate()) {
+      <form class="inline-form" (ngSubmit)="createKey()">
+        <label for="key-name">Name</label>
+        <input
+          id="key-name"
+          name="name"
+          [(ngModel)]="keyName"
+          maxlength="60"
+          placeholder="e.g. production server"
+          autocomplete="off"
+          required
+        />
+        <button type="submit" class="button" [disabled]="busy() || !keyName.trim()">Create key</button>
+      </form>
+    } @else {
+      <p class="muted">You have {{ me.max_keys }} active keys. Revoke one to create another.</p>
+    }
+
+    @if (activeKeys().length) {
+      <table class="keys">
+        <thead>
+          <tr><th>Name</th><th>Key</th><th>Created</th><th>Last used</th><th></th></tr>
+        </thead>
+        <tbody>
+          @for (key of activeKeys(); track key.id) {
+            <tr>
+              <td>{{ key.name }}</td>
+              <td><code>{{ key.prefix }}…</code></td>
+              <td>{{ key.created_at | date: 'mediumDate' }}</td>
+              <td>{{ key.last_used_at ? (key.last_used_at | date: 'medium') : 'Never' }}</td>
+              <td><button type="button" class="link danger" (click)="revoke(key)">Revoke</button></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    } @else {
+      <p class="muted">No active keys yet.</p>
+    }
+
+    @if (revokedKeys().length) {
+      <details>
+        <summary>{{ revokedKeys().length }} revoked</summary>
+        <ul class="revoked">
+          @for (key of revokedKeys(); track key.id) {
+            <li><code>{{ key.prefix }}…</code> {{ key.name }}, revoked {{ key.revoked_at | date: 'mediumDate' }}</li>
+          }
+        </ul>
+      </details>
+    }
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Last 30 days</h2>
+      <span class="muted">{{ usageTotal() | number }} requests</span>
+    </div>
+    <div class="bars" role="img" [attr.aria-label]="'Requests per day, ' + usageTotal() + ' in total'">
+      @for (day of usage(); track day.day) {
+        <span class="bar" [title]="day.day + ': ' + day.count">
+          <span [style.height.%]="barHeight(day.count)"></span>
+        </span>
+      }
+    </div>
+    @if (usage().length) {
+      <div class="bars-axis muted">
+        <span>{{ usage()[0].day }}</span>
+        <span>{{ usage()[usage().length - 1].day }}</span>
+      </div>
+    }
+  </section>
+
+  <section class="card">
+    <h2>Use the API</h2>
+    <pre><code>curl -H "Authorization: Bearer bra_your_key" \
+  {{ me.api_url }}/api/v1/competitions</code></pre>
+    <p class="muted">
+      Full reference: <a [href]="me.api_url + '/docs'">{{ me.api_url }}/docs</a>
+    </p>
+  </section>
+
+  <section class="card danger-zone">
+    <h2>Delete account</h2>
+    <p class="muted">Removes your keys, usage history, and sessions. Keys stop working at once.</p>
+    @if (confirmDelete()) {
+      <div class="actions">
+        <button type="button" class="button danger" (click)="deleteAccount()">Delete my account</button>
+        <button type="button" class="button secondary" (click)="confirmDelete.set(false)">Cancel</button>
+      </div>
+    } @else {
+      <button type="button" class="button secondary" (click)="confirmDelete.set(true)">Delete account…</button>
+    }
+  </section>
+}
